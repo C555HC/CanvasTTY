@@ -88,3 +88,13 @@ test("OSC 7501 root reports survive chunk boundaries and never treat done or err
     assert.equal(agy.programStatus, "done");
   }
 });
+
+test("Codex input requests distinguish questions and authentication from permissions", () => {
+  const parser = createProviderLifecycleParser("codex");
+  for (const kind of ["question", "permission", "auth"]) {
+    assert.equal(parser.push(`\x1b]7501;app=codex:state=blocked:kind=${kind}\x07`), "needs_approval");
+    assert.equal(parser.blockedOnInput, kind !== "permission");
+    parser.push("\x1b]7501;app=codex:state=working\x07");
+    assert.equal(parser.blockedOnInput, false);
+  }
+});

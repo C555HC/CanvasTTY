@@ -653,3 +653,31 @@ test("RuntimeGateway closes a connection that sends no message, so idle clients 
   idle.destroy();
   assert.equal(outcome, "closed");
 });
+
+test("Codex Stop classifies a trailing question without forwarding answer text", POSIX_RUNTIME_GATEWAY_TEST, async t => {
+  const root = await fixture(t);
+  const signals = [];
+  const gateway = new RuntimeGateway({ runtimeDirectory: root, onSignal: (_, signal) => signals.push(signal) });
+  await gateway.start();
+  t.after(() => gateway.close());
+  const cap = gateway.registerSession("question", "codex");
+  const helper = new URL("../src/agent-runtime/hook-helper.mjs", import.meta.url);
+  for (const [turn, answer] of [["a", "**Какой вариант выбрать?**\n"], ["b", "Example? Done."]]) {
+    const child = spawn(process.execPath, [helper.pathname, "idle", "Stop"], {
+      env: {
+        [AGENT_RUNTIME_ENV.address]: cap.address,
+        [AGENT_RUNTIME_ENV.terminalSessionId]: cap.terminalSessionId,
+        [AGENT_RUNTIME_ENV.provider]: cap.provider,
+        [AGENT_RUNTIME_ENV.capabilityToken]: cap.capabilityToken
+      },
+      stdio: ["pipe", "ignore", "pipe"]
+    });
+    child.stdin.end(JSON.stringify({ turn_id: turn, last_assistant_message: answer }));
+    const result = await childResult(child);
+    assert.equal(result.code, 0, result.stderr);
+  }
+  assert.deepEqual(signals, [
+    { state: "idle", event: "Stop", turnId: "a", endsInQuestion: true },
+    { state: "idle", event: "Stop", turnId: "b" }
+  ]);
+});

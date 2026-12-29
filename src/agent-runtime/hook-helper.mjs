@@ -74,6 +74,9 @@ const effectiveState = state === "needs_approval" && event === "PermissionReques
   : state;
 await reportLifecycle({
   state: effectiveState,
+  // Classify the ending locally. Never opt into answer capture for desktop alerts.
+  ...(finalAnswer && process.env[AGENT_RUNTIME_ENV.provider] === "codex"
+    && /[?？][\s*_"'»”’)`]*$/u.test(finalAnswer.slice(-128)) ? { endsInQuestion: true } : {}),
   event,
   turnId,
   ...(threadId ? { threadId } : {}),

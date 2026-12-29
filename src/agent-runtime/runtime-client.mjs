@@ -13,7 +13,7 @@ import {
 
 const CONNECT_TIMEOUT_MS = 1_000;
 
-export async function reportLifecycle({ state, event, turnId = null, threadId, cwd, result, lastAssistantMessage }) {
+export async function reportLifecycle({ state, event, turnId = null, threadId, cwd, result, lastAssistantMessage, endsInQuestion }) {
   if (!RUNTIME_STATES.includes(state)) return false;
   if (typeof event !== "string" || event.length === 0 || event.length > 80) return false;
   const address = process.env[AGENT_RUNTIME_ENV.address];
@@ -34,6 +34,7 @@ export async function reportLifecycle({ state, event, turnId = null, threadId, c
     state,
     event,
     turnId: normalizedId(turnId),
+    ...(endsInQuestion === true ? { endsInQuestion: true } : {}),
     ...(validThreadId !== undefined ? { threadId: validThreadId } : {}),
     ...(invocationId && provider === "codex" ? { invocationId, ...(typeof cwd === "string" ? { cwd } : {}) } : {}),
     ...(result === undefined ? {} : { result })

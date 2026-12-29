@@ -135,3 +135,11 @@ test("a failed confirmation allows another attempt", async () => {
   await request("en");
   assert.equal(prompts, 2);
 });
+
+test("Mac notification preview invokes the explicit callback only on click", () => {
+  let previews = 0;
+  const items = menuTemplate("CanvasTTY", "en", assert.fail, assert.fail, () => previews++)[0].submenu;
+  assert.equal(previews, 0);
+  items.find(item => item.label === "Test Notification").click();
+  assert.equal(previews, 1);
+});

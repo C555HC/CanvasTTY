@@ -35,7 +35,7 @@ import { SkinRegistry } from "./services/SkinRegistry";
 import { PixelSkinPackRegistry } from "./services/PixelSkinPackRegistry";
 import { TerminalManager, reachesObservers, reachesRenderer, terminalEnvironment } from "./services/TerminalManager";
 import { TerminalRendererOutbox } from "./services/TerminalRendererOutbox";
-import { AttentionNotifications } from "./services/AttentionNotifications";
+import { AttentionNotifications, type AttentionStatus } from "./services/AttentionNotifications";
 import { AgentControlGateway } from "./services/agent-control/AgentControlGateway";
 import { TerminalSessionStore } from "./services/TerminalSessionStore";
 import { AgentChatHistoryService } from "./services/AgentChatHistoryService";
@@ -687,6 +687,9 @@ async function initializeServices(ipc: IpcRegistrar): Promise<void> {
           ...(signal.threadId ? { threadId: signal.threadId } : {})
         });
         if (signal.event === "CodexThreadSaved") return;
+        if (!signal.invocationId && signal.state === "idle" && settings.get().agentLifecycleHooksEnabled) {
+          attentionNotifications?.finishTurn(terminalSessionId, signal.event, signal.endsInQuestion);
+        }
         // A subagent's final answer (Codex Stop hook, OpenCode plugin) for get_agent_result and wait_for_agent.
         if (signal.result) terminalManager?.recordAnswer(terminalSessionId, signal.result);
         agentControl?.onSignal(terminalSessionId, signal);
@@ -753,14 +756,28 @@ async function initializeServices(ipc: IpcRegistrar): Promise<void> {
   const rendererOutbox = new TerminalRendererOutbox((channel, payload) => {
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send(channel, payload);
   });
+  const alertsEnabled = () => !shutdownRunning && settings.get().attentionNotifications && Notification.isSupported();
+  const showAlert = (id: string | undefined, body: string): void => {
+    const session = id ? terminalManager?.getMetadata(id) : null;
+    const notification = new Notification({ title: session?.title || session?.provider || "CanvasTTY", body });
+    notification.once("failed", () => diagnostics.record("warn", "terminal", "notification.failed", {}));
+    notification.once("click", () => {
+      const window = mainWindow;
+      if (shutdownRunning || !window || window.isDestroyed() || window.webContents.isDestroyed()) return;
+      if (window.isMinimized()) window.restore();
+      window.show();
+      if (process.platform === "darwin") app.focus({ steal: true });
+      window.focus();
+      if (id && terminalManager?.getMetadata(id)) window.webContents.send(IPC.terminalFocusRequested, id);
+    });
+    notification.show();
+  };
   const notifications = new AttentionNotifications((id, status) => {
-    const session = terminalManager?.getMetadata(id);
-    if (!session || session.status !== status) return;
-    new Notification({
-      title: session.title || session.provider,
-      body: attentionStatusLabel(status, settings.get().locale)
-    }).show();
-  }, () => !shutdownRunning && settings.get().attentionNotifications && Notification.isSupported());
+    const expected = status === "completed" || status === "question" ? "idle" : status;
+    if (terminalManager?.getMetadata(id)?.status !== expected) return;
+    const input = status === "needs_approval" && terminalManager.blockedOnInput(id);
+    showAlert(id, attentionStatusLabel(input ? "question" : status, settings.get().locale));
+  }, alertsEnabled);
   attentionNotifications = notifications;
   terminalManager = new TerminalManager((channel, payload) => {
     // Output produced while a card is hidden is addressed to the observers
@@ -1216,7 +1233,12 @@ async function initializeServices(ipc: IpcRegistrar): Promise<void> {
       Menu.setApplicationMenu(Menu.buildFromTemplate(
         macApplicationMenuTemplate(
           "CanvasTTY", locale, () => checkUpdatesFromMenu?.(),
-          requestMacQuit
+          requestMacQuit,
+          () => {
+            if (!alertsEnabled()) return;
+            const target = terminalManager?.listMetadata().find(session => session.provider === "codex");
+            showAlert(target?.id, locale === "ru" ? "Проверка уведомлений CanvasTTY" : "CanvasTTY test notification");
+          }
         )
       ));
       installedLocale = locale;
@@ -1483,8 +1505,9 @@ async function showStartupFailure(window: BrowserWindow, error: unknown): Promis
   }
 }
 
-/** Notification body for the two statuses that deserve the user's attention. */
-function attentionStatusLabel(status: "needs_approval" | "failed", locale: LocaleId): string {
+function attentionStatusLabel(status: AttentionStatus, locale: LocaleId): string {
+  if (status === "completed") return locale === "ru" ? "Агент закончил работу" : "Agent finished";
+  if (status === "question") return locale === "ru" ? "Агент ждёт вашего ответа" : "Your input is needed";
   if (status === "needs_approval") return locale === "ru" ? "Требуется подтверждение" : "Needs approval";
   return locale === "ru" ? "Сессия завершилась с ошибкой" : "Session failed";
 }

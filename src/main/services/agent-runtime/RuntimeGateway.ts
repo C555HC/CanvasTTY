@@ -66,6 +66,7 @@ export interface RuntimeLifecycleSignal {
   cwd?: string;
   result?: { text: string; truncated: boolean };
   lastAssistantMessage?: string;
+  endsInQuestion?: true;
   answerCaptureGrantExpiresAt?: number;
 }
 
@@ -134,6 +135,7 @@ interface ParsedLifecycleMessage {
   cwd?: string;
   result?: { text: string; truncated: boolean };
   lastAssistantMessage?: string;
+  endsInQuestion?: true;
 }
 
 export interface RuntimeGatewayOptions {
@@ -598,6 +600,7 @@ export class RuntimeGateway {
       state: message.state,
       event: message.event,
       turnId: message.turnId,
+      ...(message.endsInQuestion ? { endsInQuestion: true as const } : {}),
       ...(message.threadId === undefined ? {} : { threadId: message.threadId }),
       ...(message.invocationId === undefined ? {} : { invocationId: message.invocationId }),
       ...(message.cwd === undefined ? {} : { cwd: message.cwd }),
@@ -950,6 +953,12 @@ function parseLifecycleMessage(value: unknown): ParsedLifecycleMessage {
   const expected = [
     "capabilityToken", "event", "provider", "state", "terminalSessionId", "turnId", "type", "v"
   ];
+  if (value.endsInQuestion !== undefined) {
+    if (value.endsInQuestion !== true || value.provider !== "codex" || value.event !== "Stop" || value.state !== "idle") {
+      throw new Error("Invalid question marker.");
+    }
+    expected.push("endsInQuestion");
+  }
   if (value.result !== undefined) expected.push("result");
   if (value.threadId !== undefined) expected.push("threadId");
   if (value.invocationId !== undefined) expected.push("invocationId");

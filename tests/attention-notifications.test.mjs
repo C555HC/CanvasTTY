@@ -259,3 +259,41 @@ test("a failure from a restart the user asked for is announced as user-caused", 
     "a failure the user just caused is news even though the status did not change");
   assert.equal(manager.consumeFailureOrigin(), null, "the origin does not outlive the emit it belongs to");
 });
+
+test("one alert per Stop even if terminal idle arrived before the hook", () => {
+  const sent = [];
+  const alerts = new AttentionNotifications((...args) => sent.push(args), () => true);
+  alerts.observe("chat", "idle");
+  alerts.finishTurn("chat", "SessionStart");
+  alerts.finishTurn("chat", "Stop");
+  assert.deepEqual(sent, []);
+  for (const question of [false, true]) {
+    alerts.observe("chat", "working");
+    alerts.observe("chat", "idle");
+    alerts.observe("chat", "idle");
+    alerts.finishTurn("chat", "Stop", question);
+    alerts.finishTurn("chat", "Stop", question);
+  }
+  assert.deepEqual(sent, [["chat", "completed"], ["chat", "question"]]);
+});
+
+test("never report cancelled, failed, closed or muted turns as successful", () => {
+  let enabled = true;
+  const alerts = new AttentionNotifications(assert.fail, () => enabled);
+  for (const event of ["StopCancelled", "StopFailure", "SessionEnd", "SessionStart"]) {
+    alerts.observe("one", "working");
+    alerts.observe("one", "idle");
+    alerts.finishTurn("one", event);
+    alerts.finishTurn("one", "Stop");
+  }
+  alerts.observe("two", "working");
+  alerts.forget("two");
+  alerts.observe("two", "idle");
+  alerts.finishTurn("two", "Stop");
+  enabled = false;
+  alerts.observe("one", "working");
+  alerts.observe("one", "idle");
+  alerts.finishTurn("one", "Stop", true);
+  enabled = true;
+  alerts.finishTurn("one", "Stop");
+});

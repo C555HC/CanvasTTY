@@ -25,6 +25,7 @@ const CLAUDE_TITLES: TitleGrammar = { working: [...WORKING_PREFIXES, "◑\uFE0E 
 export interface ProviderLifecycleParser {
   push(data: string): Extract<SessionStatus, "idle" | "working" | "needs_approval"> | null;
   programStatus?: "idle" | "working" | "blocked" | "done" | "error" | null;
+  blockedOnInput?: boolean;
   workingReports?: number;
   threadId?: string;
   emptySession?: boolean;
@@ -57,6 +58,7 @@ class OscTitleLifecycleParser implements ProviderLifecycleParser {
   private readonly app: string | null;
   private replyPending = false;
   programStatus: ProviderLifecycleParser["programStatus"] = null;
+  blockedOnInput = false;
   workingReports = 0;
   threadId?: string;
   emptySession?: boolean;
@@ -111,7 +113,7 @@ class OscTitleLifecycleParser implements ProviderLifecycleParser {
         // Child tasks and other programs cannot change this CLI's root state.
         if (fields.has("id") || fields.get("app") !== this.app) continue;
         const state = fields.get("state");
-        if (state === "clear") { this.programStatus = null; continue; }
+        if (state === "clear") { this.programStatus = null; this.blockedOnInput = false; continue; }
         if (state !== "idle" && state !== "working" && state !== "blocked" && state !== "done" && state !== "error") continue;
         if (this.app.startsWith("canvastty-pi-")) {
           const threadId = normalizeThreadId("pi", fields.get("session"));
@@ -119,6 +121,7 @@ class OscTitleLifecycleParser implements ProviderLifecycleParser {
           this.threadId = threadId;
           this.emptySession = fields.get("empty") === "1";
         }
+        this.blockedOnInput = state === "blocked" && ["question", "auth"].includes(fields.get("kind") ?? "");
         this.programStatus = state;
         if (state === "working") this.workingReports++;
         latest = state === "working" ? "working" : state === "blocked" ? "needs_approval" : "idle";

@@ -414,6 +414,7 @@ const api: CanvasTTYApi = {
     setVisible: (id, visible, detached) => send(IPC.terminalSetVisible, id, visible, detached),
     acknowledgeOutput: (id: string, outputOffset: number) => send(IPC.terminalOutputParsed, id, outputOffset),
     onData: (listener: (event: TerminalDataEvent) => void, id?: string) => terminalData.subscribe(listener, id),
+    onFocusRequested: (listener: (id: string) => void) => subscribe(IPC.terminalFocusRequested, listener),
     onSession: (listener: (event: SessionEvent) => void) => subscribe(IPC.terminalSession, listener),
     onRemoved: (listener: (event: SessionRemovedEvent) => void) => subscribe(IPC.terminalRemoved, listener),
     resolveGitRisk: (reportId: string, action: "neutralize" | "keep") => invoke(IPC.terminalResolveGitRisk, reportId, action),

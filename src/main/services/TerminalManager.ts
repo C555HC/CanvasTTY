@@ -745,6 +745,10 @@ export class TerminalManager {
     return origin;
   }
 
+  blockedOnInput(id: string): boolean {
+    return this.sessions.get(id)?.lifecycle?.blockedOnInput === true;
+  }
+
   listMetadata(): SessionMetadata[] {
     return [...this.sessions.values()].map(publicSessionMetadata);
   }

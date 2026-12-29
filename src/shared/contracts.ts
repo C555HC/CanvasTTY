@@ -2407,6 +2407,7 @@ export interface CanvasTTYApi {
     acknowledgeOutput?(id: string, outputOffset: number): void;
     /** With `id`, only that session's output (one context-bridge call per batch instead of one per card). */
     onData(listener: (event: TerminalDataEvent) => void, id?: string): () => void;
+    onFocusRequested(listener: (id: string) => void): () => void;
     onSession(listener: (event: SessionEvent) => void): () => void;
     onRemoved(listener: (event: SessionRemovedEvent) => void): () => void;
     /** Neutralize (remove the reported keys, disable the hooks) or keep what a git risk report found. */
@@ -2648,6 +2649,7 @@ export const IPC = {
   /** Main -> renderer: the TerminalDataEvents of one output flush, in order (see TerminalRendererOutbox). */
   terminalDataBatch: "terminal:data-batch",
   terminalOutputParsed: "terminal:output-parsed",
+  terminalFocusRequested: "terminal:focus-requested",
   terminalSession: "terminal:session",
   terminalRemoved: "terminal:removed",
   terminalGitRisk: "terminal:git-risk",

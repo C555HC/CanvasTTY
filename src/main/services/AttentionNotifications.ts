@@ -1,11 +1,12 @@
 import type { SessionStatus } from "../../shared/contracts.ts";
 
-type AttentionStatus = Extract<SessionStatus, "needs_approval" | "failed">;
+export type AttentionStatus = Extract<SessionStatus, "needs_approval" | "failed"> | "completed" | "question";
 
 const APPROVAL_NOTIFY_DELAY_MS = 2_500;
 const APPROVAL_NOTIFY_COOLDOWN_MS = 15_000;
 
 export class AttentionNotifications {
+  private readonly started = new Set<string>();
   private readonly statuses = new Map<string, SessionStatus>();
   private readonly pending = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly lastApprovalNotifiedAt = new Map<string, number>();
@@ -21,11 +22,24 @@ export class AttentionNotifications {
     return this.statuses.get(id);
   }
 
+  // A terminal becoming idle can also mean startup, cancellation, or a restored
+  // card. Only a real Stop for a turn seen working should raise a completion.
+  finishTurn(id: string, event: string, endsInQuestion = false): void {
+    if (event !== "Stop") {
+      if (["StopCancelled", "StopFailure", "SessionEnd", "SessionStart"].includes(event)) this.started.delete(id);
+      return;
+    }
+    if (!this.started.delete(id) || this.statuses.get(id) !== "idle" || !this.enabled()) return;
+    this.notify(id, endsInQuestion ? "question" : "completed");
+  }
+
   observe(id: string, status: SessionStatus, failureOrigin: "restore" | "user" | null = null): void {
     const previous = this.statuses.get(id);
     if (previous === status && !(status === "failed" && failureOrigin === "user")) return;
     this.cancel(id);
     this.statuses.set(id, status);
+    if (status === "working") this.started.add(id);
+    else if (status !== "idle" && status !== "needs_approval") this.started.delete(id);
     if (status !== "needs_approval" && status !== "failed") return;
     if (status === "failed" && failureOrigin === "restore") return;
     if (!this.enabled()) return;
@@ -50,12 +64,14 @@ export class AttentionNotifications {
 
   forget(id: string): void {
     this.cancel(id);
+    this.started.delete(id);
     this.statuses.delete(id);
     this.lastApprovalNotifiedAt.delete(id);
   }
 
   dispose(): void {
     for (const id of this.pending.keys()) this.cancel(id);
+    this.started.clear();
     this.statuses.clear();
     this.lastApprovalNotifiedAt.clear();
   }

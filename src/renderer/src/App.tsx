@@ -2236,6 +2236,14 @@ export function App(): React.JSX.Element {
     setCamera(focusCamera(session.position, session.size));
   }, []);
 
+  useEffect(() => window.canvasTTY.terminal.onFocusRequested((id) => {
+    const target = sessionsRef.current.find(session => session.id === id);
+    if (!target) return;
+    setFullscreenSessionId(null);
+    setSettingsOpen(false);
+    focusSession(target);
+  }), [focusSession]);
+
   const resumeHistory = useCallback(async (item: AgentChatHistoryItem, center: Point): Promise<SessionSnapshot> => {
     const current = settingsRef.current;
     const pixelSkin = isPixelSkinThemeId(current.terminalBorderSkin) || isPixelSkinPackId(current.terminalBorderSkin);

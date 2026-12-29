@@ -56,7 +56,8 @@ export function createQuitConfirmation(appName: string,
 
 export function macApplicationMenuTemplate(appName: string, locale: LocaleId,
   onCheckUpdates: () => void,
-  requestQuit: (locale: LocaleId) => Promise<void>): MenuItemConstructorOptions[] {
+  requestQuit: (locale: LocaleId) => Promise<void>,
+  testNotification?: () => void): MenuItemConstructorOptions[] {
   const russian = locale === "ru";
   return [
     {
@@ -65,6 +66,9 @@ export function macApplicationMenuTemplate(appName: string, locale: LocaleId,
         { role: "about" },
         { label: russian ? "Проверить обновления…" : "Check for Updates…", click: onCheckUpdates },
         { type: "separator" },
+        ...(testNotification ? [{
+          label: russian ? "Проверить уведомления" : "Test Notification", click: testNotification
+        }, { type: "separator" as const }] : []),
         { role: "services" },
         { type: "separator" },
         { role: "hide" },
